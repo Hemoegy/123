@@ -486,36 +486,69 @@ def collect_image_urls(html, base_url):
     return result
 
 
-# ===== نافذة اختيار الصور =====
+# ===== نافذة اختيار الصور (مدمجة في النافذة الرئيسية) =====
+# نمسك مرجع للـ picker النشط عشان لو فُتح واحد جديد نقفل القديم
+active_picker = [None]
+
+
 def open_image_picker(case_num):
     url = SEARCH_BASE + case_num
 
-    picker_win = tk.Toplevel(root)
-    picker_win.title(f"صور المحضر رقم: {case_num}")
-    picker_win.geometry("700x540")
-    picker_win.configure(bg="#1a1a2e")
-    picker_win.grab_set()
-    picker_win.update_idletasks()
-    sw = picker_win.winfo_screenwidth()
-    sh = picker_win.winfo_screenheight()
-    picker_win.geometry(f"700x540+{(sw-700)//2}+{(sh-540)//2}")
+    # لو فيه picker مفتوح، نقفله الأول
+    if active_picker[0] is not None:
+        try:
+            active_picker[0].destroy()
+        except:
+            pass
+        active_picker[0] = None
 
-    hdr = tk.Frame(picker_win, bg="#ea580c", height=50)
+    # إنشاء فريم الصور فوق محتوى البرنامج (داخل نفس النافذة الرئيسية)
+    picker_frame = tk.Frame(main, bg="#1a1a2e")
+    picker_frame.place(x=0, y=0, width=500, height=662)
+    active_picker[0] = picker_frame
+
+    closed = [False]
+
+    # ===== الهيدر مع زرار الرجوع =====
+    hdr = tk.Frame(picker_frame, bg="#ea580c", height=50)
     hdr.pack(fill="x")
     hdr.pack_propagate(False)
+
+    def close_picker():
+        closed[0] = True
+        try:
+            canvas.unbind_all("<MouseWheel>")
+        except:
+            pass
+        try:
+            picker_frame.destroy()
+        except:
+            pass
+        if active_picker[0] is picker_frame:
+            active_picker[0] = None
+
+    tk.Button(
+        hdr, text="↩  رجوع",
+        font=("Segoe UI", 10, "bold"),
+        bg="#ffffff", fg="#ea580c",
+        relief="flat", activebackground="#f5f5f5",
+        cursor="hand2", command=close_picker,
+    ).pack(side="left", padx=10, pady=10, ipadx=10, ipady=2)
+
     tk.Label(
-        hdr, text=f"🖼️  اختر الصورة اللي عايز تطبعها  —  محضر: {case_num}",
-        bg="#ea580c", fg="white", font=("Segoe UI", 11, "bold"),
+        hdr, text=f"🖼️  محضر: {case_num}",
+        bg="#ea580c", fg="white",
+        font=("Segoe UI", 11, "bold"),
     ).pack(side="right", padx=16, pady=12)
 
     status_lbl = tk.Label(
-        picker_win, text="⏳ جاري تحميل الصفحة...",
+        picker_frame, text="⏳ جاري تحميل الصفحة...",
         bg="#1a1a2e", fg="#facc15", font=("Segoe UI", 10),
     )
-    status_lbl.pack(pady=8)
+    status_lbl.pack(pady=6)
 
-    outer = tk.Frame(picker_win, bg="#1a1a2e")
-    outer.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+    outer = tk.Frame(picker_frame, bg="#1a1a2e")
+    outer.pack(fill="both", expand=True, padx=8, pady=(0, 8))
 
     canvas = tk.Canvas(outer, bg="#1a1a2e", highlightthickness=0)
     scrollbar = tk.Scrollbar(outer, orient="vertical", command=canvas.yview)
@@ -527,21 +560,38 @@ def open_image_picker(case_num):
     canvas_window = canvas.create_window((0, 0), window=grid_frame, anchor="nw")
 
     def on_frame_configure(e):
-        canvas.configure(scrollregion=canvas.bbox("all"))
+        try:
+            canvas.configure(scrollregion=canvas.bbox("all"))
+        except:
+            pass
     grid_frame.bind("<Configure>", on_frame_configure)
 
     def on_canvas_configure(e):
-        canvas.itemconfig(canvas_window, width=e.width)
+        try:
+            canvas.itemconfig(canvas_window, width=e.width)
+        except:
+            pass
     canvas.bind("<Configure>", on_canvas_configure)
 
     def _on_mousewheel(e):
-        canvas.yview_scroll(int(-1 * (e.delta / 120)), "units")
+        try:
+            canvas.yview_scroll(int(-1 * (e.delta / 120)), "units")
+        except:
+            pass
     canvas.bind_all("<MouseWheel>", _on_mousewheel)
+
+    # دالة آمنة لتحديث رسالة الحالة (تتأكد إن الـ picker لسه مفتوح)
+    def safe_status(text, fg):
+        if closed[0]:
+            return
+        try:
+            status_lbl.config(text=text, fg=fg)
+        except:
+            pass
 
     # ===== طباعة الصورة المختارة =====
     def print_selected(img_url):
-        status_lbl.config(text="⏳ جاري تحميل الصورة للطباعة...", fg="#facc15")
-        picker_win.update()
+        safe_status("⏳ جاري تحميل الصورة للطباعة...", "#facc15")
 
         def do_print():
             try:
@@ -556,17 +606,17 @@ def open_image_picker(case_num):
                 resp = opener.open(img_url, timeout=IMAGE_TIMEOUT)
                 with open(tmp.name, "wb") as f:
                     f.write(resp.read())
-                picker_win.after(0, lambda p=tmp.name: finish_print(p))
+                root.after(0, lambda p=tmp.name: finish_print(p))
             except Exception as ex:
-                picker_win.after(0, lambda err=ex: status_lbl.config(
-                    text=f"❌ فشل التحميل: {err}", fg="#f87171"))
+                root.after(0, lambda err=ex: safe_status(
+                    f"❌ فشل التحميل: {err}", "#f87171"))
 
         def finish_print(filepath):
             try:
                 os.startfile(filepath, "print")
-                status_lbl.config(text="✅ تم فتح نافذة الطباعة!", fg="#4ade80")
+                safe_status("✅ تم فتح نافذة الطباعة!", "#4ade80")
             except Exception as ex:
-                status_lbl.config(text=f"❌ خطأ في الطباعة: {ex}", fg="#f87171")
+                safe_status(f"❌ خطأ في الطباعة: {ex}", "#f87171")
 
         threading.Thread(target=do_print, daemon=True).start()
 
@@ -591,7 +641,7 @@ def open_image_picker(case_num):
                     raise Exception("السيرفر رجع HTML بدل صورة")
 
                 pil = Image.open(io.BytesIO(img_data))
-                pil.thumbnail((180, 150), Image.LANCZOS)
+                pil.thumbnail((200, 160), Image.LANCZOS)
                 return idx, img_url, pil, None
 
             except Exception as ex:
@@ -610,18 +660,23 @@ def open_image_picker(case_num):
                     results.append(fut.result())
 
             results.sort(key=lambda x: x[0])
-            picker_win.after(0, lambda: draw_results(results))
+            root.after(0, lambda: draw_results(results))
 
         def draw_results(results):
+            if closed[0]:
+                return
             tk_images = []
-            COLS = 3
+            COLS = 2  # عمودين عشان النافذة الرئيسية أصغر من النافذة المنفصلة
             valid_count = 0
 
             for idx, img_url, pil, err in results:
                 if err or pil is None:
                     continue
 
-                tk_img = ImageTk.PhotoImage(pil)
+                try:
+                    tk_img = ImageTk.PhotoImage(pil)
+                except:
+                    continue
                 tk_images.append(tk_img)
 
                 row = valid_count // COLS
@@ -632,7 +687,7 @@ def open_image_picker(case_num):
                     grid_frame, bg="#2d2d44",
                     highlightthickness=2, highlightbackground="#3d3d5c",
                 )
-                cell.grid(row=row, column=col, padx=8, pady=8, sticky="nsew")
+                cell.grid(row=row, column=col, padx=6, pady=6, sticky="nsew")
 
                 lbl = tk.Label(cell, image=tk_img, bg="#2d2d44", cursor="hand2")
                 lbl.image = tk_img
@@ -641,7 +696,7 @@ def open_image_picker(case_num):
                 img_name = img_url.split("/")[-1].split("?")[0]
                 tk.Label(
                     cell, text=img_name, bg="#2d2d44", fg="#94a3b8",
-                    font=("Segoe UI", 8), wraplength=170,
+                    font=("Segoe UI", 8), wraplength=190,
                 ).pack()
 
                 captured_url = img_url
@@ -659,15 +714,18 @@ def open_image_picker(case_num):
                 )
 
             grid_frame._tk_images = tk_images
-            grid_frame.update_idletasks()
+            try:
+                grid_frame.update_idletasks()
+            except:
+                pass
 
             if valid_count > 0:
-                status_lbl.config(
-                    text=f"✅ تم تحميل {valid_count} صورة — اضغط على الصورة اللي عايز تطبعها",
-                    fg="#4ade80",
+                safe_status(
+                    f"✅ تم تحميل {valid_count} صورة — اضغط طباعة على الصورة",
+                    "#4ade80",
                 )
             else:
-                status_lbl.config(text="⚠️ مفيش صور اتحملت", fg="#f87171")
+                safe_status("⚠️ مفيش صور اتحملت", "#f87171")
 
         threading.Thread(target=do_render, daemon=True).start()
 
@@ -675,16 +733,16 @@ def open_image_picker(case_num):
     def load_images():
         # لو السيشن انتهت لأي سبب، نعمل login تاني بنفس البيانات المحفوظة
         if not site_logged_in[0]:
-            picker_win.after(0, lambda: status_lbl.config(
-                text="⏳ جاري إعادة تسجيل الدخول...", fg="#facc15"))
+            root.after(0, lambda: safe_status(
+                "⏳ جاري إعادة تسجيل الدخول...", "#facc15"))
             ok = site_login(SITE_USER, SITE_PASS)
             if not ok:
-                picker_win.after(0, lambda: status_lbl.config(
-                    text="❌ فشل تسجيل الدخول للسيرفر", fg="#f87171"))
+                root.after(0, lambda: safe_status(
+                    "❌ فشل تسجيل الدخول للسيرفر", "#f87171"))
                 return
 
-        picker_win.after(0, lambda: status_lbl.config(
-            text="⏳ جاري تحميل الصفحة...", fg="#facc15"))
+        root.after(0, lambda: safe_status(
+            "⏳ جاري تحميل الصفحة...", "#facc15"))
 
         try:
             req = urllib.request.Request(
@@ -694,8 +752,8 @@ def open_image_picker(case_num):
             resp = opener.open(req, timeout=PAGE_TIMEOUT)
             html = resp.read().decode("utf-8", errors="replace")
         except Exception as ex:
-            picker_win.after(0, lambda err=ex: status_lbl.config(
-                text=f"❌ فشل تحميل الصفحة: {err}", fg="#f87171"))
+            root.after(0, lambda err=ex: safe_status(
+                f"❌ فشل تحميل الصفحة: {err}", "#f87171"))
             return
 
         # ===== استخراج الصور الحقيقية =====
@@ -717,13 +775,13 @@ def open_image_picker(case_num):
                 img_urls.append(full)
 
         if not img_urls:
-            picker_win.after(0, lambda: status_lbl.config(
-                text="⚠️ مفيش صور في الصفحة دي", fg="#f87171"))
+            root.after(0, lambda: safe_status(
+                "⚠️ مفيش صور في الصفحة دي", "#f87171"))
             return
 
-        picker_win.after(0, lambda n=len(img_urls): status_lbl.config(
-            text=f"⏳ جاري تحميل {n} صورة...", fg="#facc15"))
-        picker_win.after(0, lambda: render_images(img_urls))
+        root.after(0, lambda n=len(img_urls): safe_status(
+            f"⏳ جاري تحميل {n} صورة...", "#facc15"))
+        root.after(0, lambda: render_images(img_urls))
 
     threading.Thread(target=load_images, daemon=True).start()
 
