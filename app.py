@@ -38,6 +38,178 @@ THUMB_WORKERS = 8
 last_clipboard = ""
 site_logged_in = [False]
 
+DEFAULT_PASSWORD = "20202021"
+
+
+# ===== Registry Password (باسورد البرنامج المحلي) =====
+REG_PATH = r"SOFTWARE\ضبطية_قضائية"
+REG_KEY  = "app_password"
+
+
+def load_password():
+    try:
+        import winreg
+        key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, REG_PATH)
+        val, _ = winreg.QueryValueEx(key, REG_KEY)
+        winreg.CloseKey(key)
+        return val if val else DEFAULT_PASSWORD
+    except:
+        return DEFAULT_PASSWORD
+
+
+def save_password(pw):
+    try:
+        import winreg
+        key = winreg.CreateKey(winreg.HKEY_CURRENT_USER, REG_PATH)
+        winreg.SetValueEx(key, REG_KEY, 0, winreg.REG_SZ, pw)
+        winreg.CloseKey(key)
+    except Exception as e:
+        messagebox.showerror("خطأ", f"تعذر حفظ كلمة المرور:\n{e}")
+
+
+CURRENT_PASSWORD = [load_password()]
+
+
+def open_change_password(parent):
+    win = tk.Toplevel(parent)
+    win.title("تغيير كلمة المرور")
+    win.geometry("380x320")
+    win.resizable(False, False)
+    win.configure(bg="#ea580c")
+    win.grab_set()
+    win.update_idletasks()
+    sw = win.winfo_screenwidth()
+    sh = win.winfo_screenheight()
+    win.geometry(f"380x320+{(sw-380)//2}+{(sh-320)//2}")
+
+    inner = tk.Frame(win, bg="#ffffff")
+    inner.place(x=4, y=4, width=372, height=312)
+
+    tk.Label(inner, text="🔑  تغيير كلمة المرور", bg="#ffffff", fg="#1a1a1a",
+             font=("Segoe UI", 13, "bold"), anchor="center").place(x=0, y=14, width=372)
+
+    tk.Label(inner, text="كلمة المرور الحالية", bg="#ffffff", fg="#555",
+             font=("Segoe UI", 9), anchor="e").place(x=10, y=58, width=352)
+    old_var = tk.StringVar()
+    old_entry = tk.Entry(inner, textvariable=old_var, show="●",
+                         font=("Segoe UI", 12), bd=1, relief="solid",
+                         fg="#1a1a1a", bg="#f9f9f9", justify="center")
+    old_entry.place(x=30, y=78, width=312, height=34)
+    old_entry.focus_set()
+
+    tk.Label(inner, text="كلمة المرور الجديدة", bg="#ffffff", fg="#555",
+             font=("Segoe UI", 9), anchor="e").place(x=10, y=123, width=352)
+    new_var = tk.StringVar()
+    new_entry = tk.Entry(inner, textvariable=new_var, show="●",
+                         font=("Segoe UI", 12), bd=1, relief="solid",
+                         fg="#1a1a1a", bg="#f9f9f9", justify="center")
+    new_entry.place(x=30, y=143, width=312, height=34)
+
+    tk.Label(inner, text="تأكيد كلمة المرور الجديدة", bg="#ffffff", fg="#555",
+             font=("Segoe UI", 9), anchor="e").place(x=10, y=188, width=352)
+    confirm_var = tk.StringVar()
+    confirm_entry = tk.Entry(inner, textvariable=confirm_var, show="●",
+                             font=("Segoe UI", 12), bd=1, relief="solid",
+                             fg="#1a1a1a", bg="#f9f9f9", justify="center")
+    confirm_entry.place(x=30, y=208, width=312, height=34)
+
+    msg_var = tk.StringVar(value="")
+    msg_label = tk.Label(inner, textvariable=msg_var, bg="#ffffff", fg="#c00",
+                         font=("Segoe UI", 9), anchor="center")
+    msg_label.place(x=0, y=252, width=372)
+
+    def do_change(event=None):
+        old = old_var.get()
+        new = new_var.get().strip()
+        confirm = confirm_var.get().strip()
+        if old != CURRENT_PASSWORD[0]:
+            msg_var.set("❌ كلمة المرور الحالية غلط")
+            old_var.set("")
+            old_entry.focus_set()
+            return
+        if not new:
+            msg_var.set("❌ كلمة المرور الجديدة فاضية")
+            new_entry.focus_set()
+            return
+        if new != confirm:
+            msg_var.set("❌ كلمة المرور مش متطابقة")
+            confirm_var.set("")
+            confirm_entry.focus_set()
+            return
+        CURRENT_PASSWORD[0] = new
+        save_password(new)
+        msg_label.configure(fg="#2a7a2a")
+        msg_var.set("✅ تم تغيير كلمة المرور بنجاح")
+        win.after(1200, win.destroy)
+
+    confirm_entry.bind("<Return>", do_change)
+    tk.Button(inner, text="حفظ كلمة المرور الجديدة", font=("Segoe UI", 11, "bold"),
+              bg="#ea580c", fg="white", relief="flat", activebackground="#c2410c",
+              cursor="hand2", command=do_change).place(x=30, y=272, width=312, height=34)
+
+
+# ===== شاشة باسورد البرنامج المحلي =====
+def show_app_password():
+    """شاشة باسورد البرنامج المحلي.
+    بترجع True لو دخل الباسورد الصح، False لو قفل من غير ما يدخل."""
+    login = tk.Tk()
+    login.title("الدخول للبرنامج")
+    login.geometry("360x300")
+    login.resizable(False, False)
+    login.configure(bg="#ea580c")
+    login.update_idletasks()
+    sw = login.winfo_screenwidth()
+    sh = login.winfo_screenheight()
+    login.geometry(f"360x300+{(sw-360)//2}+{(sh-300)//2}")
+
+    inner = tk.Frame(login, bg="#ffffff")
+    inner.place(x=4, y=4, width=352, height=292)
+
+    tk.Label(inner, text="🔒  الضبطية القضائية", bg="#ffffff", fg="#1a1a1a",
+             font=("Segoe UI", 14, "bold"), anchor="center").place(x=0, y=18, width=352)
+    tk.Label(inner, text="أدخل كلمة مرور البرنامج للمتابعة", bg="#ffffff", fg="#777",
+             font=("Segoe UI", 9), anchor="center").place(x=0, y=52, width=352)
+
+    pw_var = tk.StringVar()
+    pw_entry = tk.Entry(inner, textvariable=pw_var, show="●",
+                        font=("Segoe UI", 13), bd=1, relief="solid",
+                        fg="#1a1a1a", bg="#f9f9f9", justify="center")
+    pw_entry.place(x=30, y=82, width=292, height=36)
+    pw_entry.focus_set()
+
+    msg_var = tk.StringVar(value="")
+    tk.Label(inner, textvariable=msg_var, bg="#ffffff", fg="#c00",
+             font=("Segoe UI", 9), anchor="center").place(x=0, y=126, width=352)
+
+    authenticated = [False]
+
+    def check_password(event=None):
+        if pw_var.get() == CURRENT_PASSWORD[0]:
+            authenticated[0] = True
+            login.destroy()
+        else:
+            msg_var.set("❌ كلمة المرور غلط، حاول تاني")
+            pw_var.set("")
+            pw_entry.focus_set()
+
+    pw_entry.bind("<Return>", check_password)
+
+    tk.Button(inner, text="دخول", font=("Segoe UI", 11, "bold"),
+              bg="#ea580c", fg="white", relief="flat", activebackground="#c2410c",
+              cursor="hand2", command=check_password).place(x=30, y=148, width=292, height=36)
+
+    tk.Frame(inner, bg="#e0e0e0").place(x=30, y=200, width=292, height=1)
+
+    tk.Button(inner, text="🔑  تغيير كلمة المرور", font=("Segoe UI", 10),
+              bg="#f5f5f5", fg="#555", relief="flat", activebackground="#e8e8e8",
+              cursor="hand2",
+              command=lambda: open_change_password(login)).place(
+        x=30, y=212, width=292, height=34)
+
+    login.protocol("WM_DELETE_WINDOW", login.destroy)
+    login.mainloop()
+    return authenticated[0]
+
 
 # ===== تسجيل الدخول للسيرفر =====
 def site_login(username, password):
@@ -251,10 +423,19 @@ def show_site_login():
     return authenticated[0]
 
 
-# لو الدخول مش ناجح، البرنامج بيقفل ومايفتحش
+# 1) أول حاجة: شاشة باسورد البرنامج المحلي
+if not show_app_password():
+    import sys
+    sys.exit(0)
+
+# 2) بعدها: شاشة تسجيل الدخول للموقع (SITE_USER + SITE_PASS)
 if not show_site_login():
     import sys
     sys.exit(0)
+
+
+def show_change_password():
+    open_change_password(root)
 
 
 # ===== استخراج الصور =====
@@ -679,13 +860,13 @@ def check_clipboard():
 # ===== الواجهة الرئيسية =====
 root = tk.Tk()
 root.title("الضبطية القضائية")
-root.geometry("508x630")
+root.geometry("508x670")
 root.resizable(False, False)
 root.configure(bg="#ea580c")
 root.eval('tk::PlaceWindow . center')
 
 main = tk.Frame(root, bg="#f0f2f5")
-main.place(x=4, y=4, width=500, height=622)
+main.place(x=4, y=4, width=500, height=662)
 
 logo_frame = tk.Frame(main, bg="#ffffff", highlightthickness=1, highlightbackground="#e0e0e0")
 logo_frame.place(x=0, y=0, width=500, height=85)
@@ -789,6 +970,14 @@ tk.Button(both_frame, text="⚡ المحضر والتسعير", font=("Segoe UI"
           command=search_both).place(x=336, y=35, width=114, height=32)
 tk.Label(both_frame, text="يفتح صور المحضر وصفحة التسعير في نفس الوقت",
          bg="#ffffff", fg="#999", font=("Segoe UI", 8), anchor="e").place(x=10, y=72, width=440)
+
+# زرار تغيير كلمة مرور البرنامج المحلية
+pw_change_frame = tk.Frame(main, bg="#ffffff", highlightthickness=1, highlightbackground="#e0e0e0")
+pw_change_frame.place(x=20, y=625, width=460, height=38)
+tk.Button(pw_change_frame, text="🔑  تغيير كلمة المرور", font=("Segoe UI", 10),
+          bg="#f5f5f5", fg="#555", relief="flat",
+          activebackground="#e8e8e8", cursor="hand2",
+          command=show_change_password).place(x=0, y=0, width=460, height=38)
 
 root.after(1000, check_clipboard)
 root.mainloop()
